@@ -15,9 +15,12 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 8
-    env:
-      CODEX_HOME: ${{ runner.temp }}/codex-plus
+
     steps:
+
+      - name: Initialize environment
+        run: echo "CODEX_HOME=$RUNNER_TEMP/codex-plus" >> "$GITHUB_ENV"
+        
       - name: Install Codex CLI
         run: npm install --prefix "$RUNNER_TEMP/cli" @openai/codex@0.171.0
 
