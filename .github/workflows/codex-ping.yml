@@ -1,0 +1,53 @@
+name: Codex Plus ping
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Beijing time 07:17, 12:17, 17:17, 22:17
+    - cron: '0 10,4 * * *'
+
+permissions: {}
+concurrency:
+  group: codex-plus-session
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CODEX_HOME: ${{ runner.temp }}/codex-plus
+    steps:
+      - name: Install Codex CLI
+        run: npm install --prefix "$RUNNER_TEMP/cli" @openai/codex@0.171.0
+
+      - name: Load ChatGPT login
+        env:
+          AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+        run: |
+          umask 077
+          mkdir "$CODEX_HOME"
+          printf '%s' "$AUTH_JSON" | jq -e '
+            select(.auth_mode == "chatgpt" and (.tokens.refresh_token | type == "string"))
+          ' > "$CODEX_HOME/auth.json" || { echo "::error::Set CODEX_AUTH_JSON to a Codex ChatGPT login."; exit 1; }
+          cp "$CODEX_HOME/auth.json" "$RUNNER_TEMP/auth-before"
+
+      - name: Send one short prompt
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$RUNNER_TEMP/cli/node_modules/.bin/codex" exec --ephemeral \
+            --skip-git-repo-check --sandbox read-only \
+            -o "$RUNNER_TEMP/reply" 'Reply with exactly OK. Do not use any tools.'
+          grep -Fxq OK "$RUNNER_TEMP/reply"
+
+      - name: Save login if Codex refreshed it
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ secrets.CODEX_SECRET_WRITER }}
+        run: |
+          trap 'rm -rf "$CODEX_HOME" "$RUNNER_TEMP/auth-before" "$RUNNER_TEMP/reply"' EXIT
+          test -f "$RUNNER_TEMP/auth-before" || exit 0
+          cmp -s "$RUNNER_TEMP/auth-before" "$CODEX_HOME/auth.json" && exit 0
+          jq -e 'select(.auth_mode == "chatgpt") | .tokens.refresh_token | strings | select(length > 0)' \
+            "$CODEX_HOME/auth.json" >/dev/null
+          gh secret set CODEX_AUTH_JSON --repo "$GITHUB_REPOSITORY" < "$CODEX_HOME/auth.json"
