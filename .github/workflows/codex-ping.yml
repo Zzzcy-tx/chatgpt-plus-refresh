@@ -5,6 +5,7 @@ on:
   schedule:
     # Beijing time 07:17, 12:17, 17:17, 22:17
     - cron: '3 10,4 * * *'
+      timezone: 'Asia/Shanghai'
 
 permissions: {}
 concurrency:
