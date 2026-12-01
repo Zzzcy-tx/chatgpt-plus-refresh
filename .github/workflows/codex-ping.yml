@@ -5,6 +5,9 @@ name: Codex Plus ping
 # Send JSON {"ref":"main"} with a repository-scoped token (Actions: write).
 on:
   workflow_dispatch:
+  schedule:
+    # Beijing time 07:17, 12:17, 17:17, 22:17
+    - cron: '0 10,4 * * *'
 
 permissions: {}
 concurrency:
